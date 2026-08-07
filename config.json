@@ -1,0 +1,11 @@
+{
+  "interval_ms": 1200,
+  "history_size": 120,
+  "cpu_temp_warn": 90.0,
+  "cpu_temp_crit": 95.0,
+  "cpu_util_warn": 90.0,
+  "gpu_temp_warn": 85.0,
+  "gpu_temp_crit": 90.0,
+  "gpu_util_warn": 95.0,
+  "theme": "dark"
+}
