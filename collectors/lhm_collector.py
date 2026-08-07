@@ -10,6 +10,7 @@ from .base import MetricsCollector
 
 @dataclass
 class LhmReading:
+    cpu_name: str | None = None
     cpu_temperature: float | None = None
     cpu_load: float | None = None
     gpu_temperature: float | None = None
@@ -39,6 +40,8 @@ def _walk(node: dict, reading: LhmReading,
 
     if "/intelcpu" in hw_id or "/amdcpu" in hw_id:
         hw_cpu, hw_gpu = True, False
+        if reading.cpu_name is None and node.get("Text"):
+            reading.cpu_name = str(node.get("Text")).strip()
     elif "/gpu" in hw_id:
         hw_cpu, hw_gpu = False, True
 

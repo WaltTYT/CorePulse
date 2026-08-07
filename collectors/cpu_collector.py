@@ -1,3 +1,5 @@
+import platform
+
 import psutil
 
 from models import CpuMetrics
@@ -17,6 +19,22 @@ class CpuCollector(MetricsCollector):
     def __init__(self, per_cpu: bool = False) -> None:
         self._per_cpu = per_cpu
         self._lhm = LibreHardwareMonitorCollector()
+        self._cpu_name = self._detect_name()
+
+    def _detect_name(self) -> str:
+        try:
+            lhm = self._lhm.collect()
+            if lhm.cpu_name:
+                return lhm.cpu_name
+        except Exception:
+            pass
+        try:
+            name = platform.processor()
+            if name and not name.lower().startswith("amd64"):
+                return name
+        except Exception:
+            pass
+        return ""
 
     def _temperature(self) -> float | None:
         try:
@@ -56,6 +74,7 @@ class CpuCollector(MetricsCollector):
             freq = None
 
         return CpuMetrics(
+            name=self._cpu_name,
             percent=percent,
             per_core=per_core,
             temperature=self._temperature(),

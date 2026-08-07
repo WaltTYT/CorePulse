@@ -26,7 +26,7 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("CorePulse")
-        self.resize(760, 620)
+        self.resize(820, 760)
 
         self._settings = load_settings()
         self._service = MonitorService(

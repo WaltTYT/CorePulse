@@ -24,6 +24,7 @@ FONT_STACK = (
 _GLOBAL_QSS = f"""
 * {{
     font-family: {FONT_STACK};
+    font-size: 14px;
     color: {TEXT};
 }}
 QMainWindow, QWidget {{

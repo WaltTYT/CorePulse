@@ -6,6 +6,9 @@ from models import Snapshot
 from ui.theme import NEON_CYAN, NEON_GREEN, NEON_RED, NEON_YELLOW
 from ..widgets.gauge import Gauge
 
+CPU_NAME_COLOR = "#1e5aa8"
+GPU_NAME_COLOR = "#1e7a4d"
+
 
 class DashboardPage(QWidget):
     """仪表盘页：CPU/GPU 利用率与温度扇形仪表。"""
@@ -14,6 +17,7 @@ class DashboardPage(QWidget):
         super().__init__(parent)
 
         self._gpu_name = "GPU"
+        self._cpu_name = "CPU"
 
         self._cpu_util = Gauge("CPU 利用率", "%", 100.0)
         self._cpu_temp = Gauge("CPU 温度", "°C", 100.0)
@@ -33,12 +37,20 @@ class DashboardPage(QWidget):
         grid.addWidget(self._gpu_temp, 1, 1)
 
     def set_gpu_name(self, name: str) -> None:
-        self._gpu_name = name or "GPU"
-        self._gpu_util._title.setText(f"GPU 利用率 ({self._gpu_name})")
-        self._gpu_temp._title.setText(f"GPU 温度 ({self._gpu_name})")
+        self._gpu_name = name or ""
+        self._gpu_util.set_subtitle(self._gpu_name, GPU_NAME_COLOR)
+        self._gpu_temp.set_subtitle(self._gpu_name, GPU_NAME_COLOR)
+
+    def set_cpu_name(self, name: str) -> None:
+        self._cpu_name = name or ""
+        self._cpu_util.set_subtitle(self._cpu_name, CPU_NAME_COLOR)
+        self._cpu_temp.set_subtitle(self._cpu_name, CPU_NAME_COLOR)
 
     def update_snapshot(self, snap: Snapshot) -> None:
         cpu = snap.cpu
+
+        if self._cpu_name == "CPU" and cpu.name:
+            self.set_cpu_name(cpu.name)
 
         self._cpu_util.set_metrics(cpu.percent)
         self._cpu_temp.set_metrics(cpu.temperature) if cpu.temperature is not None \

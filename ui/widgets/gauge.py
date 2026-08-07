@@ -20,79 +20,19 @@ def _fallback(color: str) -> QColor:
     return c
 
 
-class Gauge(QWidget):
-    """汽车仪表盘风格的扇形测速盘：标题 + 弧线进度 + 指针 + 数值。"""
+class _DialPanel(QWidget):
+    """只负责绘制扇形仪表盘的独立面板，与文本区由布局分离。"""
 
-    def __init__(self, title: str, unit: str = "", maximum: float = 100.0,
-                 accent: str = NEON_CYAN, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._unit = unit
-        self._maximum = maximum
-        self._accent = accent
         self._value: float | None = None
-        self._ok_color = accent
-        self._warn_color = "#ffd600"
-        self._crit_color = "#ff4d6d"
-
-        self._title = QLabel(title)
-        self._title.setStyleSheet(
-            f"font-size: 13px; color: {TEXT_DIM};"
-            f"letter-spacing: 1px; font-weight: 600;")
-        self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        self._value_label = QLabel("--")
-        self._value_label.setStyleSheet(
-            f"font-size: 20px; font-weight: 700; color: {TEXT};"
-            f"font-family: 'Segoe UI';")
-        self._value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(8, 8, 8, 8)
-        lay.setSpacing(2)
-        lay.addStretch(1)
-        lay.addWidget(self._value_label)
-        lay.addWidget(self._title)
-
+        self._accent = NEON_CYAN
+        self.setMinimumHeight(120)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setMinimumHeight(200)
 
-        self.setStyleSheet(
-            f"Gauge {{"
-            f"  background: {BG_CARD};"
-            f"  border: 1px solid {BORDER};"
-            f"  border-radius: 10px;"
-            f"}}"
-        )
-
-    def set_colors(self, ok: str, warn: str, crit: str) -> None:
-        self._ok_color = ok
-        self._warn_color = warn
-        self._crit_color = crit
-
-    def set_metrics(self, value: float, percentage: float | None = None) -> None:
-        percent = (value / self._maximum * 100.0) if percentage is None else percentage
-        percent = max(0.0, min(100.0, percent))
+    def set_value(self, percent: float | None, accent: str) -> None:
         self._value = percent
-
-        color = self._ok_color
-        if percent >= 90:
-            color = self._crit_color
-        elif percent >= 70:
-            color = self._warn_color
-        self._accent = color
-
-        self._value_label.setText(f"{value:.0f}{self._unit}")
-        self._value_label.setStyleSheet(
-            f"font-size: 20px; font-weight: 700; color: {color};"
-            f"font-family: 'Segoe UI';")
-        self.update()
-
-    def set_text(self, text: str) -> None:
-        self._value = None
-        self._value_label.setText(text)
-        self._value_label.setStyleSheet(
-            f"font-size: 20px; font-weight: 700; color: {TEXT_DIM};"
-            f"font-family: 'Segoe UI';")
+        self._accent = accent
         self.update()
 
     def paintEvent(self, event) -> None:  # noqa: N802
@@ -101,15 +41,13 @@ class Gauge(QWidget):
 
         w = self.width()
         h = self.height()
-        # 给底部文本留 50 像素空间
-        gauge_height = max(80, h - 50)
-        radius = min(w / 2 - 14, gauge_height - 10)
+        radius = min(w / 2 - 16, h - 16)
         if radius <= 0:
             p.end()
             return
 
         cx = w / 2
-        cy = gauge_height - 10
+        cy = h - 14
         rect = QRectF(cx - radius, cy - radius, radius * 2, radius * 2)
 
         dash = radius * 0.16
@@ -152,3 +90,99 @@ class Gauge(QWidget):
         p.drawEllipse(QRectF(cx - 4, cy - 4, 8, 8))
 
         p.end()
+
+
+class Gauge(QWidget):
+    """汽车仪表盘风格扇形测速盘。
+
+    结构：仪表盘绘制区(_dial) + 数值 + 型号(subtitle) + 标题，
+    全部由 QVBoxLayout 布局，绘制区与文本区互不重叠。
+    """
+
+    def __init__(self, title: str, unit: str = "", maximum: float = 100.0,
+                 accent: str = NEON_CYAN, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._unit = unit
+        self._maximum = maximum
+        self._accent = accent
+        self._value: float | None = None
+        self._ok_color = accent
+        self._warn_color = "#ffd600"
+        self._crit_color = "#ff4d6d"
+
+        self._dial = _DialPanel()
+        self._dial.set_value(None, accent)
+
+        self._value_label = QLabel("--")
+        self._value_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._value_label.setStyleSheet(
+            f"font-size: 26px; font-weight: 700; color: {TEXT};"
+            f"font-family: 'Segoe UI';")
+
+        self._subtitle = QLabel("")
+        self._subtitle.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._subtitle.setWordWrap(True)
+        self._subtitle.setStyleSheet(
+            f"font-size: 17px; color: {TEXT_DIM};")
+
+        self._title = QLabel(title)
+        self._title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self._title.setStyleSheet(
+            f"font-size: 15px; color: {TEXT_DIM};"
+            f"letter-spacing: 1px; font-weight: 600;")
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(4)
+        lay.addWidget(self._dial, 1)
+        lay.addWidget(self._value_label, 0)
+        lay.addWidget(self._subtitle, 0)
+        lay.addWidget(self._title, 0)
+
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setMinimumHeight(260)
+
+        self.setStyleSheet(
+            f"Gauge {{"
+            f"  background: {BG_CARD};"
+            f"  border: 1px solid {BORDER};"
+            f"  border-radius: 10px;"
+            f"}}"
+        )
+
+    def set_colors(self, ok: str, warn: str, crit: str) -> None:
+        self._ok_color = ok
+        self._warn_color = warn
+        self._crit_color = crit
+
+    def set_metrics(self, value: float, percentage: float | None = None) -> None:
+        percent = (value / self._maximum * 100.0) if percentage is None else percentage
+        percent = max(0.0, min(100.0, percent))
+        self._value = percent
+
+        color = self._ok_color
+        if percent >= 90:
+            color = self._crit_color
+        elif percent >= 70:
+            color = self._warn_color
+        self._accent = color
+
+        self._value_label.setText(f"{value:.0f}{self._unit}")
+        self._value_label.setStyleSheet(
+            f"font-size: 26px; font-weight: 700; color: {color};"
+            f"font-family: 'Segoe UI';")
+        self._dial.set_value(percent, color)
+
+    def set_text(self, text: str) -> None:
+        self._value = None
+        self._value_label.setText(text)
+        self._value_label.setStyleSheet(
+            f"font-size: 26px; font-weight: 700; color: {TEXT_DIM};"
+            f"font-family: 'Segoe UI';")
+        self._dial.set_value(None, self._accent)
+
+    def set_subtitle(self, text: str, color: str | None = None) -> None:
+        c = color or TEXT_DIM
+        self._subtitle.setText(text)
+        self._subtitle.setStyleSheet(
+            f"font-size: 17px; color: {c};")

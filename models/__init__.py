@@ -3,7 +3,8 @@ from dataclasses import dataclass, field
 
 @dataclass
 class CpuMetrics:
-    percent: float
+    name: str = ""
+    percent: float = 0.0
     per_core: list[float] = field(default_factory=list)
     temperature: float | None = None
     freq: float | None = None
@@ -28,6 +29,7 @@ class Snapshot:
     def asdict(self) -> dict:
         return {
             "cpu": {
+                "name": self.cpu.name,
                 "percent": self.cpu.percent,
                 "per_core": self.cpu.per_core,
                 "temperature": self.cpu.temperature,
