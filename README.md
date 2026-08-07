@@ -50,9 +50,18 @@ python main.py
 
 Windows 下 psutil 无法直接读取 CPU 温度，需借助 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)：
 
-1. **以管理员身份运行** `LibreHardwareMonitorLib.dll` 对应的可执行程序
+### 源码运行
+
+1. **以管理员身份运行** LibreHardwareMonitor
 2. 开启 **Options → Remote Web Server → Run**（默认端口 8085）
 3. 之后 CorePulse 即可自动读取 CPU 温度（无温度时显示 `N/A`）
+
+### 打包版（`bag/` 目录）
+
+打包目录内已随附 `lhm/` 文件夹（含 `LibreHardwareMonitor.exe`）。首次运行时：
+1. 程序检测到温度服务（8085 端口）未开启时，会自动以管理员身份启动捆绑的 LHM
+2. 此时请在 LHM 窗口中点击一次 **Options → Remote Web Server → Run**
+3. LHM 会记住状态，后续启动自动生效，即可读取 CPU 温度
 
 ## 配置
 
@@ -80,7 +89,7 @@ Windows 下 psutil 无法直接读取 CPU 温度，需借助 [LibreHardwareMonit
 pyinstaller --onefile --windowed --name CorePulse main.py
 ```
 
-产物位于 `dist/CorePulse.exe`。
+产物位于 `dist/CorePulse.exe`。为让 exe 自动带温度能力，将 LibreHardwareMonitor 整套目录复制为 `dist/lhm/`，与 exe 放在同一目录发布。
 
 ## 测试
 

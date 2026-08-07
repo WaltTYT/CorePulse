@@ -1,6 +1,12 @@
 from __future__ import annotations
 
+import ctypes
+import os
 import re
+import socket
+import sys
+import threading
+import time
 from dataclasses import dataclass
 
 import requests
@@ -17,6 +23,9 @@ class LhmReading:
     gpu_load: float | None = None
 
 
+PORT = 8085
+
+
 def _parse_float(text: str) -> float | None:
     """从形如 '62.0 °C' / '10.8 %' / '0.0' 的文本里取出第一个数值。"""
     if text is None:
@@ -25,14 +34,18 @@ def _parse_float(text: str) -> float | None:
     return float(m.group()) if m else None
 
 
+def _port_open(timeout: float = 0.5) -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", _PORT), timeout=timeout):
+            return True
+    except Exception:
+        return False
+
+
 def _walk(node: dict, reading: LhmReading,
           hw_cpu: bool = False, hw_gpu: bool = False,
           temp_group: bool = False, load_group: bool = False) -> None:
-    """递归遍历树形 data.json。
-
-    hw_cpu/hw_gpu: 当前是否处于 CPU / GPU 硬件子树（依 HardwareId 判定）。
-    temp_group/load_group: 当前是否处于 Temperatures / Load 传感器分组。
-    """
+    """递归遍历树形 data.json。"""
     text = (node.get("Text") or "").lower()
     value = node.get("Value")
     children = node.get("Children")
@@ -67,35 +80,83 @@ def _walk(node: dict, reading: LhmReading,
                 _walk(child, reading, hw_cpu, hw_gpu, temp_group, load_group)
 
 
+def _bundled_lhm_exe() -> str:
+    """定位随程序分发的 LibreHardwareMonitor.exe。"""
+    base = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else __file__)
+    for d in ("lhm", "LibreHardwareMonitor"):
+        exe = os.path.join(base, d, "LibreHardwareMonitor.exe")
+        if os.path.isfile(exe):
+            return exe
+    return ""
+
+
+def _run_as_admin(exe: str) -> bool:
+    """以管理员权限启动程序（弹出 UAC 确认）。"""
+    try:
+        return ctypes.windll.shell32.ShellExecuteW(
+            None, "runas", exe, "", os.path.dirname(exe), 1
+        ) > 32
+    except Exception:
+        return False
+
+
 class LibreHardwareMonitorCollector(MetricsCollector):
     """通过 LibreHardwareMonitor 远程 Web 服务读取 CPU/GPU 温度与负载。
 
-    需先用管理员运行 LibreHardwareMonitor.exe 并开启
-    Options -> Remote Web Server -> Run（默认端口 8085）。
-    新版 LHM 的 /data.json 为树形结构，这里递归解析叶节点 Text/Value。
+    LHM 没有命令行开启 Remote Web Server 的开关（需 GUI 手动点一次），
+    因此程序会在监听端口未就绪时自动以管理员身份启动捆绑的 LHM，并在
+    notice 中提示用户后续点击一次 Options -> Remote Web Server -> Run。
     """
 
     name = "lhm"
 
     def __init__(self, host: str = "127.0.0.1", port: int = 8085, timeout: float = 2.0) -> None:
+        global _PORT
+        _PORT = port
         self._url = f"http://{host}:{port}/data.json"
         self._timeout = timeout
+        self._auto_started = False
+        self.notice = ""
 
     def available(self) -> bool:
-        try:
-            requests.get(self._url, timeout=self._timeout)
-            return True
-        except Exception:
-            return False
+        return _port_open()
+
+    def _try_auto_start(self) -> None:
+        """检测到端口未开时，自动启动捆绑的 LHM 并给出引导提示。
+
+        启动与等待放到后台线程，避免阻塞采集循环。
+        """
+        self._auto_started = True
+        threading.Thread(target=self._launch_and_wait, daemon=True).start()
+
+    def _launch_and_wait(self) -> None:
+        exe = _bundled_lhm_exe()
+        if not exe:
+            self.notice = "未找到捆绑的 LibreHardwareMonitor，无法自动启动"
+            return
+        _run_as_admin(exe)
+        for _ in range(24):
+            time.sleep(0.5)
+            if _port_open():
+                self.notice = "LibreHardwareMonitor 已就绪"
+                return
+        self.notice = (
+            "已启动 LibreHardwareMonitor，请在其中点击 "
+            "Options -> Remote Web Server -> Run 以开启温度数据"
+        )
 
     def collect(self) -> LhmReading:
         reading = LhmReading()
+        if not _port_open():
+            if not self._auto_started:
+                self._try_auto_start()
+            return reading
+
         try:
             resp = requests.get(self._url, timeout=self._timeout)
             resp.raise_for_status()
             data = resp.json()
         except Exception:
             return reading
-
         _walk(data, reading)
         return reading

@@ -27,6 +27,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("CorePulse")
         self.resize(820, 760)
+        self._last_notice = ""
 
         self._settings = load_settings()
         self._service = MonitorService(
@@ -77,6 +78,13 @@ class MainWindow(QMainWindow):
 
     def _update_ui(self, snap: Snapshot) -> None:
         self._dashboard.update_snapshot(snap)
+        if snap.cpu.temperature is None:
+            notice = self._service.lhm_notice
+            if notice and notice != self._last_notice:
+                self._last_notice = notice
+                self._tray.showMessage(
+                    "CorePulse", notice, QSystemTrayIcon.MessageIcon.Information, 6000
+                )
         self.setWindowTitle(f"CorePulse - CPU {snap.cpu.percent:.0f}%  "
                             f"GPU {snap.gpus[0].percent:.0f}%" if snap.gpus else
                             f"CorePulse - CPU {snap.cpu.percent:.0f}%")

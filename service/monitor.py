@@ -46,6 +46,10 @@ class MonitorService:
     def last_snapshot(self) -> Snapshot | None:
         return self._last
 
+    @property
+    def lhm_notice(self) -> str:
+        return self._cpu.lhm_notice
+
     def collect_once(self) -> Snapshot:
         cpu: CpuMetrics = self._cpu.collect()
         gpus: list[GpuMetrics] = self._gpu.collect()

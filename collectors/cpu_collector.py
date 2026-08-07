@@ -21,6 +21,10 @@ class CpuCollector(MetricsCollector):
         self._lhm = LibreHardwareMonitorCollector()
         self._cpu_name = self._detect_name()
 
+    @property
+    def lhm_notice(self) -> str:
+        return self._lhm.notice
+
     def _detect_name(self) -> str:
         try:
             lhm = self._lhm.collect()
