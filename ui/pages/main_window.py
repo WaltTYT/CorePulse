@@ -51,9 +51,12 @@ class MainWindow(QMainWindow):
         self._service.on_error(self._on_error)
         self._service.alerts.on_alert(self._on_alert)
         self._settings_page.saved.connect(self._on_settings_saved)
+        self._settings_page.ignore_changed.connect(self._on_ignore_changed)
         self.snapshot_ready.connect(self._update_ui)
         self.alert_ready.connect(self._on_alert_ui)
         self.error_ready.connect(self._on_error_ui)
+
+        self._ignore_warnings = self._settings.ignore_warnings
 
         self._init_tray()
         self._service.start()
@@ -99,6 +102,9 @@ class MainWindow(QMainWindow):
         if len(self._alerts) > 100:
             self._alerts.pop(0)
 
+        if self._ignore_warnings:
+            return
+
         self._tray.showMessage(
             f"CorePulse {alert.level.upper()}",
             alert.message,
@@ -108,6 +114,11 @@ class MainWindow(QMainWindow):
 
         if alert.level == "crit":
             QMessageBox.warning(self, f"CorePulse {alert.level.upper()}", alert.message)
+
+    def _on_ignore_changed(self, checked: bool) -> None:
+        self._ignore_warnings = checked
+        self._settings.ignore_warnings = checked
+        self._last_alert_key = None
 
     def _init_tray(self) -> None:
         self._tray = QSystemTrayIcon(self)

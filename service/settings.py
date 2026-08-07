@@ -9,6 +9,7 @@ CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
 class Settings:
     interval_ms: int = 1000
     history_size: int = 120
+    ignore_warnings: bool = False
     cpu_temp_warn: float = 80.0
     cpu_temp_crit: float = 85.0
     cpu_util_warn: float = 85.0
