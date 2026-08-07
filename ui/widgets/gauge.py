@@ -50,6 +50,9 @@ class _DialPanel(QWidget):
         cy = h - 14
         rect = QRectF(cx - radius, cy - radius, radius * 2, radius * 2)
 
+        # 绘制严格限制在本面板内，防止任何越界
+        p.setClipRect(0, 0, w, h)
+
         dash = radius * 0.16
 
         # 底盘弧
