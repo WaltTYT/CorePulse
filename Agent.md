@@ -199,7 +199,7 @@ pyinstaller --onefile --windowed --name CorePulse main.py
 
 ## 9. 已知约束
 
-1. **CPU 温度**: 由 LHM 助手读取，需要管理员权限与对应传感器，缺失时界面显示 "N/A"、给出原因并提供「以管理员身份重启」入口
+1. **CPU 温度**: 由 LHM 助手读取，需要管理员权限与对应传感器；程序启动时自动请求提权，拒绝后仍可运行，界面显示 "N/A"、给出原因并提供重试入口
 2. **GPU 支持**: LHM 助手可枚举 NVIDIA / AMD / Intel 显卡；pynvml 仅用于 NVIDIA 数据对照与备用
 3. **目标平台**: 当前面向 Windows，Linux/macOS 兼容性待后续评估
 

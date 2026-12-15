@@ -6,10 +6,13 @@ namespace CorePulse.Agent;
 
 internal static class Program
 {
-    private const string PipeName = "CorePulse.LhmAgent";
+    private const string DefaultPipeName = "CorePulse.LhmAgent";
 
-    private static int Main()
+    private static int Main(string[] args)
     {
+        var pipeName = args.Length > 0 && !string.IsNullOrWhiteSpace(args[0])
+            ? args[0]
+            : DefaultPipeName;
         var sampler = new LhmSampler();
         var stop = false;
 
@@ -18,7 +21,7 @@ internal static class Program
             while (!stop)
             {
                 using var server = new NamedPipeServerStream(
-                    PipeName,
+                    pipeName,
                     PipeDirection.InOut,
                     1,
                     PipeTransmissionMode.Byte,

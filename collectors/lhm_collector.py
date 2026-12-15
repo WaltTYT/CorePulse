@@ -11,7 +11,7 @@ import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
-PIPE_PATH = r"\\.\pipe\CorePulse.LhmAgent"
+PIPE_NAME = "CorePulse.LhmAgent"
 CREATE_NO_WINDOW = 0x08000000
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -182,12 +182,13 @@ class LhmAgentClient:
 
     def __init__(
         self,
-        pipe_path: str = PIPE_PATH,
+        pipe_name: str | None = None,
         request_timeout: float = 3.0,
         connect_timeout: float = 10.0,
         retry_interval: float = 5.0,
     ) -> None:
-        self._pipe_path = pipe_path
+        self._pipe_name = pipe_name or f"{PIPE_NAME}.{os.getpid()}"
+        self._pipe_path = rf"\\.\pipe\{self._pipe_name}"
         self._request_timeout = request_timeout
         self._connect_timeout = connect_timeout
         self._retry_interval = retry_interval
@@ -301,7 +302,7 @@ class LhmAgentClient:
 
         try:
             self._proc = subprocess.Popen(
-                [dotnet, str(dll)],
+                [dotnet, str(dll), self._pipe_name],
                 cwd=str(dll.parent),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
