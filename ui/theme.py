@@ -1,5 +1,8 @@
 """科技风主题：配色常量与应用全局样式表。"""
 
+import sys
+from pathlib import Path
+
 # 霓虹色板
 NEON_CYAN = "#00e5ff"
 NEON_GREEN = "#00ffa3"
@@ -106,6 +109,15 @@ QDoubleSpinBox::down-arrow {{
     width: 0; height: 0;
 }}
 """
+
+
+def icon_path() -> Path:
+    """应用图标路径，源码运行与打包后都能定位到 assets/corepulse.ico。"""
+    if getattr(sys, "frozen", False):
+        base = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    else:
+        base = Path(__file__).resolve().parent.parent
+    return base / "assets" / "corepulse.ico"
 
 
 def apply_theme(app) -> None:

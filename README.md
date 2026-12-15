@@ -87,10 +87,12 @@ dotnet build helper/CorePulse.Agent/CorePulse.Agent.csproj -c Release
 ## 打包发布
 
 ```bash
-pyinstaller --onefile --windowed --name CorePulse main.py
+pyinstaller --onefile --windowed --name CorePulse --icon assets\corepulse.ico --add-data "assets;assets" main.py
+xcopy /E /I /Y helper\CorePulse.Agent\bin\Release\net8.0 dist\agent
 ```
 
-产物位于 `dist/CorePulse.exe`。为让 exe 具备温度与显卡采集能力，需将助手构建产物一并放入发布目录，并确认目标机器的 .NET 运行时。
+- 产物位于 `dist/CorePulse.exe`，exe 图标取自 `assets/corepulse.ico`
+- 程序会在 exe 同级的 `agent/` 目录查找 `CorePulse.Agent.dll`，目标机器需要 .NET 8 运行时
 
 ## 测试
 

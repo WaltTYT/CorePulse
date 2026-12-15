@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="surface" x1="55" y1="32" x2="458" y2="486" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#14243A"/>
+      <stop offset="1" stop-color="#080D16"/>
+    </linearGradient>
+    <linearGradient id="pulse" x1="90" y1="256" x2="427" y2="256" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00FFA3"/>
+      <stop offset=".48" stop-color="#00E5FF"/>
+      <stop offset="1" stop-color="#68F7FF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0" cy="0" r="1" gradientTransform="matrix(0 203 -203 0 256 251)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#00D9FF" stop-opacity=".13"/>
+      <stop offset="1" stop-color="#00D9FF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="softGlow" x="45" y="151" width="422" height="210" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="11"/>
+    </filter>
+  </defs>
+  <rect x="18" y="18" width="476" height="476" rx="112" fill="url(#surface)"/>
+  <rect x="19" y="19" width="474" height="474" rx="111" stroke="#91C8E8" stroke-opacity=".12" stroke-width="2"/>
+  <circle cx="256" cy="256" r="202" fill="url(#glow)"/>
+
+  <path d="M143 164H123C100.909 164 83 181.909 83 204V308C83 330.091 100.909 348 123 348H143" stroke="#55728D" stroke-opacity=".5" stroke-width="13" stroke-linecap="round"/>
+  <path d="M369 164H389C411.091 164 429 181.909 429 204V308C429 330.091 411.091 348 389 348H369" stroke="#55728D" stroke-opacity=".5" stroke-width="13" stroke-linecap="round"/>
+
+  <path d="M86 258H177L207 258L230 208L262 310L293 232L312 270L331 258H426" stroke="url(#pulse)" stroke-linecap="round" stroke-linejoin="round" stroke-width="23" filter="url(#softGlow)" opacity=".8"/>
+  <path d="M86 258H177L207 258L230 208L262 310L293 232L312 270L331 258H426" stroke="url(#pulse)" stroke-linecap="round" stroke-linejoin="round" stroke-width="17"/>
+
+  <circle cx="426" cy="258" r="11" fill="#C7FFFF"/>
+  <circle cx="426" cy="258" r="20" stroke="#00E5FF" stroke-opacity=".4" stroke-width="3"/>
+
+  <path d="M190 383H322" stroke="#48627D" stroke-opacity=".55" stroke-width="8" stroke-linecap="round"/>
+  <path d="M222 407H290" stroke="#00E5FF" stroke-opacity=".7" stroke-width="8" stroke-linecap="round"/>
+</svg>

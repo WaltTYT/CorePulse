@@ -161,9 +161,11 @@ python main.py
 
 ### 7.2 打包发布
 ```bash
-pyinstaller --onefile --windowed --name CorePulse main.py
+pyinstaller --onefile --windowed --name CorePulse --icon assets\corepulse.ico --add-data "assets;assets" main.py
+xcopy /E /I /Y helper\CorePulse.Agent\bin\Release\net8.0 dist\agent
 ```
-- 产物位于 `dist/CorePulse.exe`，需一并分发助手产物（`helper/CorePulse.Agent/bin/Release/net8.0/`）
+- 产物位于 `dist/CorePulse.exe`，exe 图标取自 `assets/corepulse.ico`
+- 助手产物随程序放在 `dist/agent/`，由客户端在 exe 同级目录查找
 - 目标机器需要 .NET 8 运行时
 - 需在无 Python 环境的 Windows 机器上验证
 

@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import sys
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from ui.elevation import is_elevated, restart_as_admin
 from ui.pages.main_window import MainWindow
-from ui.theme import apply_theme
+from ui.theme import apply_theme, icon_path
 
 
 def _relaunched_as_admin() -> bool:
@@ -24,6 +25,10 @@ def main() -> int:
     app.setApplicationName("CorePulse")
     app.setQuitOnLastWindowClosed(False)
     apply_theme(app)
+
+    icon = QIcon(str(icon_path()))
+    if not icon.isNull():
+        app.setWindowIcon(icon)
 
     win = MainWindow()
     win.show()

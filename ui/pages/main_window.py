@@ -27,6 +27,7 @@ class MainWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
         self.setWindowTitle("CorePulse")
+        self.setWindowIcon(QApplication.instance().windowIcon())
         self.resize(820, 760)
         self._last_notice = ""
 
@@ -135,7 +136,11 @@ class MainWindow(QMainWindow):
 
     def _init_tray(self) -> None:
         self._tray = QSystemTrayIcon(self)
-        icon = QIcon.fromTheme("utilities-system-monitor")
+        icon = self.windowIcon()
+        if icon.isNull():
+            icon = QApplication.instance().windowIcon()
+        if icon.isNull():
+            icon = QIcon.fromTheme("utilities-system-monitor")
         if icon.isNull():
             icon = self.style().standardIcon(self.style().StandardPixmap.SP_ComputerIcon)
         self._tray.setIcon(icon)
