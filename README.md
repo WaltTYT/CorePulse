@@ -58,11 +58,12 @@ dotnet build helper/CorePulse.Agent/CorePulse.Agent.csproj -c Release
 
 - 程序启动后自动拉起助手，并在多轮采样中复用同一采集会话，退出时发送 shutdown 正常结束。
 - 程序启动时会自动请求管理员权限（UAC），以便读取 CPU 温度；拒绝提权仍可运行，但 CPU 温度显示 `N/A`，仪表盘会给出原因与重试入口。
+- CPU 温度依赖 [PawnIO](https://pawnio.eu/) 驱动（LibreHardwareMonitor 0.9.x 通过它访问 MSR）。驱动未安装时只有 CPU 温度不可用，仪表盘会提示并提供「安装 CPU 温度驱动」按钮，调用随包附带的官方安装程序 `tools/PawnIO_setup.exe`。
 - 助手不可用、超时或读取失败时对应指标显示 `N/A`，不会被当作 0。
 
 ### 打包版
 
-打包时把助手的自包含发布产物放到 `dist/agent/`，目标机器无需安装 .NET 8 运行时。
+打包时把助手的自包含发布产物放到 `dist/agent/`，把 `bag/pawnio/PawnIO_setup.exe` 放到 `dist/tools/`，目标机器无需安装 .NET 8 运行时。
 
 ## 配置
 
@@ -90,11 +91,15 @@ dotnet build helper/CorePulse.Agent/CorePulse.Agent.csproj -c Release
 dotnet publish helper\CorePulse.Agent\CorePulse.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
 pyinstaller --onefile --windowed --name CorePulse --icon assets\corepulse.ico --add-data "assets;assets" main.py
 xcopy /E /I /Y helper\CorePulse.Agent\bin\Release\net8.0\win-x64\publish\CorePulse.Agent.exe dist\agent
+xcopy /E /I /Y bag\pawnio\PawnIO_setup.exe dist\tools
 ```
 
 - 产物位于 `dist/CorePulse.exe`，exe 图标取自 `assets/corepulse.ico`
 - 助手以自包含单文件发布，放在 exe 同级 `agent/` 目录，目标机器无需安装 .NET 运行时
-- 整个 `dist` 目录约 83 MB（exe 47 MB + 助手 36 MB），分发时需整体打包
+- 整个 `dist` 目录约 86 MB（exe 47 MB + 助手 36 MB + PawnIO 安装程序 3 MB），分发时需整体打包
+- `dist/tools/PawnIO_setup.exe` 为 PawnIO 官方签名安装程序，GPL-2.0，来源 https://github.com/namazso/PawnIO
+- `bag/` 未入库（.gitignore 忽略），首次打包前先下载：
+  `Invoke-WebRequest -Uri https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe -OutFile bag\pawnio\PawnIO_setup.exe`
 
 ## 测试
 
@@ -123,4 +128,4 @@ CorePulse/
 
 - **GPU 支持**：助手可枚举 NVIDIA / AMD / Intel 显卡；nvidia-ml-py 仅用于 NVIDIA 数据对照与备用
 - **目标平台**：当前面向 Windows
-- **CPU 温度**：需要传感器支持与管理员权限，否则显示 `N/A`
+- **CPU 温度**：需要传感器支持与管理员权限，并依赖 PawnIO 驱动，否则显示 `N/A`

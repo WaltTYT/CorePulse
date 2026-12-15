@@ -5,7 +5,7 @@ import time
 from typing import Callable
 
 from collectors import CpuCollector, GpuCollector
-from collectors.lhm_collector import LhmAgentClient
+from collectors.lhm_collector import STATUS_OK, LhmAgentClient
 from models import CpuMetrics, GpuMetrics, Snapshot
 from .alert import AlertManager, Thresholds
 from .history import HistoryBuffer
@@ -51,6 +51,14 @@ class MonitorService:
     @property
     def lhm_notice(self) -> str:
         return self._lhm.notice
+
+    @property
+    def lhm_pawnio_missing(self) -> bool:
+        """助手在运行、已提权，但缺少 PawnIO 导致读不到 CPU 温度。"""
+        snapshot = self._lhm.last
+        if snapshot.status != STATUS_OK or snapshot.pawnio:
+            return False
+        return snapshot.cpu is None or snapshot.cpu.temperature.value is None
 
     def collect_once(self) -> Snapshot:
         lhm = self._lhm.sample()

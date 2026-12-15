@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from PySide6.QtCore import Signal
+import subprocess
+
+from PySide6.QtCore import QTimer, Signal
 from PySide6.QtGui import QCloseEvent, QIcon
 from PySide6.QtWidgets import (
     QApplication,
@@ -15,7 +17,7 @@ from models import Snapshot
 from service.alert import Alert
 from service.monitor import MonitorService
 from service.settings import Settings, load_settings, save_settings
-from ui.elevation import is_elevated, restart_as_admin
+from ui.elevation import find_pawnio_installer, is_elevated, relaunch, restart_as_admin
 from ui.pages import DashboardPage, SettingsPage
 
 
@@ -30,6 +32,7 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(QApplication.instance().windowIcon())
         self.resize(820, 760)
         self._last_notice = ""
+        self._pawnio_proc = None
 
         self._settings = load_settings()
         self._service = MonitorService(
@@ -56,6 +59,7 @@ class MainWindow(QMainWindow):
         self._settings_page.saved.connect(self._on_settings_saved)
         self._settings_page.ignore_changed.connect(self._on_ignore_changed)
         self._dashboard.elevate_requested.connect(self._on_elevate_requested)
+        self._dashboard.install_pawnio_requested.connect(self._on_install_pawnio_requested)
         self.snapshot_ready.connect(self._update_ui)
         self.alert_ready.connect(self._on_alert_ui)
         self.error_ready.connect(self._on_error_ui)
@@ -83,7 +87,9 @@ class MainWindow(QMainWindow):
         self._dashboard.update_snapshot(snap)
 
         notice = self._service.lhm_notice
-        self._dashboard.set_notice(notice, not is_elevated())
+        self._dashboard.set_notice(
+            notice, not is_elevated(), self._service.lhm_pawnio_missing
+        )
         if snap.cpu.temperature is None and notice and notice != self._last_notice:
             self._last_notice = notice
             self._tray.showMessage(
@@ -175,6 +181,27 @@ class MainWindow(QMainWindow):
         QMessageBox.information(
             self, "CorePulse", "未能获取管理员权限，可稍后手动以管理员身份运行本程序。"
         )
+
+    def _on_install_pawnio_requested(self) -> None:
+        installer = find_pawnio_installer()
+        if installer is None:
+            QMessageBox.information(
+                self, "CorePulse", "未找到随包附带的 PawnIO 安装程序。"
+            )
+            return
+        self._pawnio_proc = subprocess.Popen([str(installer)])
+        self._pawnio_timer = QTimer(self)
+        self._pawnio_timer.setInterval(1000)
+        self._pawnio_timer.timeout.connect(self._check_pawnio_install)
+        self._pawnio_timer.start()
+
+    def _check_pawnio_install(self) -> None:
+        if self._pawnio_proc is None or self._pawnio_proc.poll() is None:
+            return
+        self._pawnio_timer.stop()
+        self._pawnio_proc = None
+        if relaunch():
+            self.quit_app()
 
     def quit_app(self) -> None:
         self._quitting = True

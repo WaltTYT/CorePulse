@@ -57,6 +57,7 @@ class LhmSnapshot:
     status: str = STATUS_UNAVAILABLE
     message: str = ""
     elevated: bool = False
+    pawnio: bool = False
     timestamp: str = ""
     cpu: LhmCpu | None = None
     gpus: list[LhmGpu] = field(default_factory=list)
@@ -103,6 +104,7 @@ def parse_snapshot(data: object) -> LhmSnapshot:
         status=str(data.get("status") or STATUS_OK),
         message=str(data.get("message") or ""),
         elevated=bool(data.get("elevated")),
+        pawnio=bool(data.get("pawnIo")),
         timestamp=str(data.get("timestamp") or ""),
     )
 
@@ -248,12 +250,16 @@ class LhmAgentClient:
                 ))
 
             snapshot = parse_snapshot(data)
-            if snapshot.status == STATUS_OK and not snapshot.elevated and (
-                snapshot.cpu is None or snapshot.cpu.temperature.value is None
-            ):
+            cpu_temperature_missing = snapshot.cpu is None or snapshot.cpu.temperature.value is None
+            if snapshot.status == STATUS_OK and not snapshot.elevated and cpu_temperature_missing:
                 self.notice = (
                     "未以管理员权限启动，CPU 温度等传感器可能不可用；"
                     "需要时请用管理员权限运行 CorePulse"
+                )
+            elif snapshot.status == STATUS_OK and not snapshot.pawnio and cpu_temperature_missing:
+                self.notice = (
+                    "未检测到 PawnIO 驱动，CPU 温度不可用；"
+                    "请先安装 PawnIO（https://pawnio.eu/）后重启 CorePulse"
                 )
             elif snapshot.message:
                 self.notice = snapshot.message

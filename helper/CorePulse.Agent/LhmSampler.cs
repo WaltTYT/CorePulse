@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using LibreHardwareMonitor.Hardware;
+using Microsoft.Win32;
 
 namespace CorePulse.Agent;
 
@@ -84,6 +85,8 @@ internal sealed class LhmSampler
 
         public bool Elevated { get; init; }
 
+        public bool PawnIo { get; init; }
+
         public string Status { get; init; } = "ok";
 
         public string Message { get; init; } = string.Empty;
@@ -135,6 +138,7 @@ internal sealed class LhmSampler
                 {
                     Timestamp = DateTimeOffset.Now.ToString("O"),
                     Elevated = IsElevated(),
+                    PawnIo = HasPawnIo(),
                     Status = cpu is not null || gpus.Count > 0 ? "ok" : "no_sensor",
                     Cpu = cpu,
                     Gpus = gpus,
@@ -402,6 +406,19 @@ internal sealed class LhmSampler
         try
         {
             return IsUserAnAdmin();
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static bool HasPawnIo()
+    {
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Services\PawnIO");
+            return key is not null;
         }
         catch (Exception)
         {

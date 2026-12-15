@@ -15,6 +15,7 @@ class DashboardPage(QWidget):
     """仪表盘页：CPU/GPU 利用率与温度扇形仪表。"""
 
     elevate_requested = Signal()
+    install_pawnio_requested = Signal()
 
     def __init__(self, history_size: int = 120, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -46,20 +47,27 @@ class DashboardPage(QWidget):
         self._elevate_btn = QPushButton("以管理员身份重启")
         self._elevate_btn.clicked.connect(self.elevate_requested.emit)
 
+        self._pawnio_btn = QPushButton("安装 CPU 温度驱动")
+        self._pawnio_btn.clicked.connect(self.install_pawnio_requested.emit)
+
         self._notice_row = QWidget()
         row = QHBoxLayout(self._notice_row)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(10)
         row.addWidget(self._notice, 1)
+        row.addWidget(self._pawnio_btn, 0)
         row.addWidget(self._elevate_btn, 0)
         self._notice_row.setVisible(False)
 
         grid.addWidget(self._notice_row, 2, 0, 1, 2)
 
-    def set_notice(self, notice: str, can_elevate: bool = False) -> None:
+    def set_notice(
+        self, notice: str, can_elevate: bool = False, can_install_pawnio: bool = False
+    ) -> None:
         self._notice.setText(notice)
         self._notice_row.setVisible(bool(notice))
         self._elevate_btn.setVisible(can_elevate)
+        self._pawnio_btn.setVisible(can_install_pawnio)
 
     def set_gpu_name(self, name: str) -> None:
         self._gpu_name = name or ""

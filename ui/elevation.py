@@ -41,3 +41,33 @@ def restart_as_admin() -> bool:
         return result > 32
     except Exception:
         return False
+
+
+def relaunch() -> bool:
+    """以当前权限重新启动程序（已提权时不会再次弹 UAC）。"""
+    if os.name != "nt":
+        return False
+    try:
+        exe, show = _gui_launcher()
+        params = "" if getattr(sys, "frozen", False) else f'"{Path(sys.argv[0]).resolve()}"'
+        result = ctypes.windll.shell32.ShellExecuteW(
+            None, "open", exe, params, os.getcwd(), show
+        )
+        return result > 32
+    except Exception:
+        return False
+
+
+def find_pawnio_installer() -> Path | None:
+    """查找随包附带的 PawnIO 安装程序。"""
+    if getattr(sys, "frozen", False):
+        base = Path(sys.executable).resolve().parent
+    else:
+        base = Path(__file__).resolve().parent.parent
+    for candidate in (
+        base / "tools" / "PawnIO_setup.exe",
+        base / "bag" / "pawnio" / "PawnIO_setup.exe",
+    ):
+        if candidate.is_file():
+            return candidate
+    return None

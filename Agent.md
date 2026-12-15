@@ -164,9 +164,12 @@ python main.py
 dotnet publish helper\CorePulse.Agent\CorePulse.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
 pyinstaller --onefile --windowed --name CorePulse --icon assets\corepulse.ico --add-data "assets;assets" main.py
 xcopy /E /I /Y helper\CorePulse.Agent\bin\Release\net8.0\win-x64\publish\CorePulse.Agent.exe dist\agent
+xcopy /E /I /Y bag\pawnio\PawnIO_setup.exe dist\tools
 ```
 - 产物位于 `dist/CorePulse.exe`，exe 图标取自 `assets/corepulse.ico`
 - 助手为自包含单文件，随程序放在 `dist/agent/`，客户端优先用 exe 启动，其次才回退到 dll + dotnet
+- `dist/tools/PawnIO_setup.exe` 为 PawnIO 官方签名安装程序（GPL-2.0，https://github.com/namazso/PawnIO），驱动缺失时由界面按钮调用
+- `bag/` 未入库，打包前需把官方安装程序下载到 `bag/pawnio/PawnIO_setup.exe`
 - 目标机器无需安装 .NET 8 运行时
 - 需在无 Python 环境的 Windows 机器上验证
 
@@ -202,7 +205,7 @@ xcopy /E /I /Y helper\CorePulse.Agent\bin\Release\net8.0\win-x64\publish\CorePul
 
 ## 9. 已知约束
 
-1. **CPU 温度**: 由 LHM 助手读取，需要管理员权限与对应传感器；程序启动时自动请求提权，拒绝后仍可运行，界面显示 "N/A"、给出原因并提供重试入口
+1. **CPU 温度**: 由 LHM 助手读取，需要管理员权限与对应传感器，并依赖 PawnIO 驱动；程序启动时自动请求提权，拒绝后仍可运行，界面显示 "N/A"、给出原因并提供重试/安装驱动入口
 2. **GPU 支持**: LHM 助手可枚举 NVIDIA / AMD / Intel 显卡；pynvml 仅用于 NVIDIA 数据对照与备用
 3. **目标平台**: 当前面向 Windows，Linux/macOS 兼容性待后续评估
 
