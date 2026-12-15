@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from PySide6.QtWidgets import QGridLayout, QWidget
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from models import Snapshot
 from ui.theme import NEON_CYAN, NEON_GREEN, NEON_RED, NEON_YELLOW
@@ -12,6 +13,8 @@ GPU_NAME_COLOR = "#1e7a4d"
 
 class DashboardPage(QWidget):
     """仪表盘页：CPU/GPU 利用率与温度扇形仪表。"""
+
+    elevate_requested = Signal()
 
     def __init__(self, history_size: int = 120, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -35,6 +38,28 @@ class DashboardPage(QWidget):
         grid.addWidget(self._cpu_temp, 0, 1)
         grid.addWidget(self._gpu_util, 1, 0)
         grid.addWidget(self._gpu_temp, 1, 1)
+
+        self._notice = QLabel("")
+        self._notice.setWordWrap(True)
+        self._notice.setStyleSheet(f"font-size: 13px; color: {NEON_YELLOW};")
+
+        self._elevate_btn = QPushButton("以管理员身份重启")
+        self._elevate_btn.clicked.connect(self.elevate_requested.emit)
+
+        self._notice_row = QWidget()
+        row = QHBoxLayout(self._notice_row)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(10)
+        row.addWidget(self._notice, 1)
+        row.addWidget(self._elevate_btn, 0)
+        self._notice_row.setVisible(False)
+
+        grid.addWidget(self._notice_row, 2, 0, 1, 2)
+
+    def set_notice(self, notice: str, can_elevate: bool = False) -> None:
+        self._notice.setText(notice)
+        self._notice_row.setVisible(bool(notice))
+        self._elevate_btn.setVisible(can_elevate)
 
     def set_gpu_name(self, name: str) -> None:
         self._gpu_name = name or ""

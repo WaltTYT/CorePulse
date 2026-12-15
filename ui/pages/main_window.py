@@ -15,6 +15,7 @@ from models import Snapshot
 from service.alert import Alert
 from service.monitor import MonitorService
 from service.settings import Settings, load_settings, save_settings
+from ui.elevation import is_elevated, restart_as_admin
 from ui.pages import DashboardPage, SettingsPage
 
 
@@ -53,6 +54,7 @@ class MainWindow(QMainWindow):
         self._service.alerts.on_alert(self._on_alert)
         self._settings_page.saved.connect(self._on_settings_saved)
         self._settings_page.ignore_changed.connect(self._on_ignore_changed)
+        self._dashboard.elevate_requested.connect(self._on_elevate_requested)
         self.snapshot_ready.connect(self._update_ui)
         self.alert_ready.connect(self._on_alert_ui)
         self.error_ready.connect(self._on_error_ui)
@@ -78,13 +80,14 @@ class MainWindow(QMainWindow):
 
     def _update_ui(self, snap: Snapshot) -> None:
         self._dashboard.update_snapshot(snap)
-        if snap.cpu.temperature is None:
-            notice = self._service.lhm_notice
-            if notice and notice != self._last_notice:
-                self._last_notice = notice
-                self._tray.showMessage(
-                    "CorePulse", notice, QSystemTrayIcon.MessageIcon.Information, 6000
-                )
+
+        notice = self._service.lhm_notice
+        self._dashboard.set_notice(notice, not is_elevated())
+        if snap.cpu.temperature is None and notice and notice != self._last_notice:
+            self._last_notice = notice
+            self._tray.showMessage(
+                "CorePulse", notice, QSystemTrayIcon.MessageIcon.Information, 6000
+            )
         gpu_percent = snap.gpus[0].percent if snap.gpus else None
         if gpu_percent is not None:
             self.setWindowTitle(f"CorePulse - CPU {snap.cpu.percent:.0f}%  GPU {gpu_percent:.0f}%")
@@ -156,6 +159,17 @@ class MainWindow(QMainWindow):
         save_settings(settings)
         self._service.set_interval(settings.interval_ms / 1000.0)
         self._configure_thresholds()
+
+    def _on_elevate_requested(self) -> None:
+        if restart_as_admin():
+            self._quitting = True
+            self._service.stop()
+            self._tray.hide()
+            QApplication.instance().quit()
+            return
+        QMessageBox.information(
+            self, "CorePulse", "未能获取管理员权限，可稍后手动以管理员身份运行本程序。"
+        )
 
     def quit_app(self) -> None:
         self._quitting = True
