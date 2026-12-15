@@ -66,7 +66,7 @@ dotnet build helper/CorePulse.Agent/CorePulse.Agent.csproj -c Release
 
 ## 配置
 
-程序运行时会自动读取 / 生成根目录下的 `config.json`：
+程序运行时会自动读取 / 生成 `config.json`：源码运行位于项目根目录，打包后位于 exe 同级目录。
 
 ```json
 {

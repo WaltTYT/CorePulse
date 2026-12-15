@@ -1,8 +1,17 @@
 import json
+import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.json"
+
+def _config_path() -> Path:
+    """打包后配置放在 exe 同级目录，源码运行放在项目根目录。"""
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent / "config.json"
+    return Path(__file__).resolve().parent.parent / "config.json"
+
+
+CONFIG_PATH = _config_path()
 
 
 @dataclass
