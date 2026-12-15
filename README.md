@@ -62,7 +62,7 @@ dotnet build helper/CorePulse.Agent/CorePulse.Agent.csproj -c Release
 
 ### 打包版
 
-打包时需要把助手构建产物（`helper/CorePulse.Agent/bin/Release/net8.0/`）随程序分发，并保证目标机器具备 .NET 8 运行时。本次改造未生成 exe 发布包。
+打包时把助手的自包含发布产物放到 `dist/agent/`，目标机器无需安装 .NET 8 运行时。
 
 ## 配置
 
@@ -87,12 +87,14 @@ dotnet build helper/CorePulse.Agent/CorePulse.Agent.csproj -c Release
 ## 打包发布
 
 ```bash
+dotnet publish helper\CorePulse.Agent\CorePulse.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
 pyinstaller --onefile --windowed --name CorePulse --icon assets\corepulse.ico --add-data "assets;assets" main.py
-xcopy /E /I /Y helper\CorePulse.Agent\bin\Release\net8.0 dist\agent
+xcopy /E /I /Y helper\CorePulse.Agent\bin\Release\net8.0\win-x64\publish\CorePulse.Agent.exe dist\agent
 ```
 
 - 产物位于 `dist/CorePulse.exe`，exe 图标取自 `assets/corepulse.ico`
-- 程序会在 exe 同级的 `agent/` 目录查找 `CorePulse.Agent.dll`，目标机器需要 .NET 8 运行时
+- 助手以自包含单文件发布，放在 exe 同级 `agent/` 目录，目标机器无需安装 .NET 运行时
+- 整个 `dist` 目录约 83 MB（exe 47 MB + 助手 36 MB），分发时需整体打包
 
 ## 测试
 

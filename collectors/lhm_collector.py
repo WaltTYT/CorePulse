@@ -142,26 +142,33 @@ def parse_snapshot(data: object) -> LhmSnapshot:
     return snapshot
 
 
-def _candidate_dlls() -> list[Path]:
+def _candidate_dirs() -> list[Path]:
     roots = [PROJECT_ROOT]
     if getattr(sys, "frozen", False):
         roots.insert(0, Path(sys.executable).resolve().parent)
 
-    candidates: list[Path] = []
+    dirs: list[Path] = []
     for root in roots:
-        candidates.append(root / "CorePulse.Agent.dll")
-        candidates.append(root / "agent" / "CorePulse.Agent.dll")
+        dirs.append(root)
+        dirs.append(root / "agent")
         for config in ("Release", "Debug"):
-            candidates.append(
-                root / "helper" / "CorePulse.Agent" / "bin" / config / "net8.0" / "CorePulse.Agent.dll"
-            )
-    return candidates
+            base = root / "helper" / "CorePulse.Agent" / "bin" / config / "net8.0"
+            dirs.append(base)
+            dirs.append(base / "win-x64" / "publish")
+    return dirs
 
 
-def find_agent_dll() -> Path | None:
-    for path in _candidate_dlls():
-        if path.is_file():
-            return path
+def find_agent() -> tuple[str, Path] | None:
+    """返回（启动方式, 助手路径）：exe 优先，其次需要 dotnet 运行的 dll。"""
+    dirs = _candidate_dirs()
+    for directory in dirs:
+        exe = directory / "CorePulse.Agent.exe"
+        if exe.is_file():
+            return "exe", exe
+    for directory in dirs:
+        dll = directory / "CorePulse.Agent.dll"
+        if dll.is_file():
+            return "dll", dll
     return None
 
 
@@ -290,20 +297,25 @@ class LhmAgentClient:
         return self._launch()
 
     def _launch(self) -> bool:
-        dll = find_agent_dll()
-        if dll is None:
-            self.notice = "未找到 LHM 采集助手，请先执行 dotnet build helper/CorePulse.Agent"
+        agent = find_agent()
+        if agent is None:
+            self.notice = "未找到 LHM 采集助手，请先执行 dotnet publish helper/CorePulse.Agent"
             return False
 
-        dotnet = _find_dotnet()
-        if dotnet is None:
-            self.notice = "未找到 .NET 运行时（dotnet），无法启动 LHM 采集助手"
-            return False
+        kind, path = agent
+        if kind == "exe":
+            command = [str(path), self._pipe_name]
+        else:
+            dotnet = _find_dotnet()
+            if dotnet is None:
+                self.notice = "未找到 .NET 运行时（dotnet），无法启动 LHM 采集助手"
+                return False
+            command = [dotnet, str(path), self._pipe_name]
 
         try:
             self._proc = subprocess.Popen(
-                [dotnet, str(dll), self._pipe_name],
-                cwd=str(dll.parent),
+                command,
+                cwd=str(path.parent),
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0,

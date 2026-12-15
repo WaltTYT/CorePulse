@@ -161,12 +161,13 @@ python main.py
 
 ### 7.2 打包发布
 ```bash
+dotnet publish helper\CorePulse.Agent\CorePulse.Agent.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
 pyinstaller --onefile --windowed --name CorePulse --icon assets\corepulse.ico --add-data "assets;assets" main.py
-xcopy /E /I /Y helper\CorePulse.Agent\bin\Release\net8.0 dist\agent
+xcopy /E /I /Y helper\CorePulse.Agent\bin\Release\net8.0\win-x64\publish\CorePulse.Agent.exe dist\agent
 ```
 - 产物位于 `dist/CorePulse.exe`，exe 图标取自 `assets/corepulse.ico`
-- 助手产物随程序放在 `dist/agent/`，由客户端在 exe 同级目录查找
-- 目标机器需要 .NET 8 运行时
+- 助手为自包含单文件，随程序放在 `dist/agent/`，客户端优先用 exe 启动，其次才回退到 dll + dotnet
+- 目标机器无需安装 .NET 8 运行时
 - 需在无 Python 环境的 Windows 机器上验证
 
 ---
