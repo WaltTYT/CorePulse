@@ -66,7 +66,7 @@ class AlertManager:
                                     t.cpu_temp_warn, f"CPU 温度 {snap.cpu.temperature:.1f}°C 超过 {t.cpu_temp_warn:.0f}°C"))
 
         for gpu in snap.gpus:
-            if gpu.percent >= t.gpu_util_warn:
+            if gpu.percent is not None and gpu.percent >= t.gpu_util_warn:
                 alerts.append(Alert("warn", "gpu", "usage", gpu.percent, t.gpu_util_warn,
                                     f"GPU({gpu.name}) 利用率 {gpu.percent:.1f}% 超过 {t.gpu_util_warn:.0f}%"))
             if gpu.temperature is not None:

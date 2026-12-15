@@ -5,6 +5,7 @@ import time
 from typing import Callable
 
 from collectors import CpuCollector, GpuCollector
+from collectors.lhm_collector import LhmAgentClient
 from models import CpuMetrics, GpuMetrics, Snapshot
 from .alert import AlertManager, Thresholds
 from .history import HistoryBuffer
@@ -23,8 +24,9 @@ class MonitorService:
         thresholds: Thresholds | None = None,
     ) -> None:
         self._interval = interval_sec
-        self._cpu = CpuCollector()
-        self._gpu = GpuCollector()
+        self._lhm = LhmAgentClient()
+        self._cpu = CpuCollector(lhm=self._lhm)
+        self._gpu = GpuCollector(lhm=self._lhm)
         self.history = HistoryBuffer(maxlen=history_size)
         self.alerts = AlertManager(thresholds)
         self._thread: threading.Thread | None = None
@@ -48,11 +50,12 @@ class MonitorService:
 
     @property
     def lhm_notice(self) -> str:
-        return self._cpu.lhm_notice
+        return self._lhm.notice
 
     def collect_once(self) -> Snapshot:
-        cpu: CpuMetrics = self._cpu.collect()
-        gpus: list[GpuMetrics] = self._gpu.collect()
+        lhm = self._lhm.sample()
+        cpu: CpuMetrics = self._cpu.collect(lhm)
+        gpus: list[GpuMetrics] = self._gpu.collect(lhm)
         snap = Snapshot(cpu=cpu, gpus=gpus)
         self._last = snap
         self.history.push(snap)
@@ -90,5 +93,9 @@ class MonitorService:
             self._thread = None
         try:
             self._gpu.shutdown()
+        except Exception:
+            pass
+        try:
+            self._lhm.close()
         except Exception:
             pass

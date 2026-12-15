@@ -85,9 +85,11 @@ class MainWindow(QMainWindow):
                 self._tray.showMessage(
                     "CorePulse", notice, QSystemTrayIcon.MessageIcon.Information, 6000
                 )
-        self.setWindowTitle(f"CorePulse - CPU {snap.cpu.percent:.0f}%  "
-                            f"GPU {snap.gpus[0].percent:.0f}%" if snap.gpus else
-                            f"CorePulse - CPU {snap.cpu.percent:.0f}%")
+        gpu_percent = snap.gpus[0].percent if snap.gpus else None
+        if gpu_percent is not None:
+            self.setWindowTitle(f"CorePulse - CPU {snap.cpu.percent:.0f}%  GPU {gpu_percent:.0f}%")
+        else:
+            self.setWindowTitle(f"CorePulse - CPU {snap.cpu.percent:.0f}%")
 
     def _on_error(self, message: str) -> None:
         self.error_ready.emit(message)

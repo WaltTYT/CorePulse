@@ -53,16 +53,23 @@ class DashboardPage(QWidget):
             self.set_cpu_name(cpu.name)
 
         self._cpu_util.set_metrics(cpu.percent)
-        self._cpu_temp.set_metrics(cpu.temperature) if cpu.temperature is not None \
-            else self._cpu_temp.set_text("N/A")
+        if cpu.temperature is not None:
+            self._cpu_temp.set_metrics(cpu.temperature)
+        else:
+            self._cpu_temp.set_text("N/A")
 
         if snap.gpus:
             gpu = snap.gpus[0]
             if self._gpu_name == "GPU" and gpu.name:
                 self.set_gpu_name(gpu.name)
-            self._gpu_util.set_metrics(gpu.percent)
-            self._gpu_temp.set_metrics(gpu.temperature) if gpu.temperature is not None \
-                else self._gpu_temp.set_text("N/A")
+            if gpu.percent is not None:
+                self._gpu_util.set_metrics(gpu.percent)
+            else:
+                self._gpu_util.set_text("N/A")
+            if gpu.temperature is not None:
+                self._gpu_temp.set_metrics(gpu.temperature)
+            else:
+                self._gpu_temp.set_text("N/A")
         else:
             self._gpu_util.set_text("N/A")
             self._gpu_temp.set_text("N/A")

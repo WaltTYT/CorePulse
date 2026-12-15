@@ -1,162 +1,384 @@
 from __future__ import annotations
 
-import ctypes
+import io
+import json
 import os
-import re
-import socket
+import shutil
+import subprocess
 import sys
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from pathlib import Path
 
-import requests
+PIPE_PATH = r"\\.\pipe\CorePulse.LhmAgent"
+CREATE_NO_WINDOW = 0x08000000
 
-from .base import MetricsCollector
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+STATUS_OK = "ok"
+STATUS_NO_SENSOR = "no_sensor"
+STATUS_ERROR = "error"
+STATUS_TIMEOUT = "timeout"
+STATUS_UNAVAILABLE = "unavailable"
 
 
 @dataclass
-class LhmReading:
-    cpu_name: str | None = None
-    cpu_temperature: float | None = None
-    cpu_load: float | None = None
-    gpu_temperature: float | None = None
-    gpu_load: float | None = None
+class LhmSensor:
+    value: float | None = None
+    name: str = ""
 
 
-PORT = 8085
+@dataclass
+class LhmCpu:
+    name: str = ""
+    status: str = STATUS_UNAVAILABLE
+    temperature: LhmSensor = field(default_factory=LhmSensor)
+    load: LhmSensor = field(default_factory=LhmSensor)
 
 
-def _parse_float(text: str) -> float | None:
-    """从形如 '62.0 °C' / '10.8 %' / '0.0' 的文本里取出第一个数值。"""
-    if text is None:
+@dataclass
+class LhmGpu:
+    identifier: str = ""
+    name: str = ""
+    vendor: str = ""
+    status: str = STATUS_UNAVAILABLE
+    load: LhmSensor = field(default_factory=LhmSensor)
+    temperature: LhmSensor = field(default_factory=LhmSensor)
+    temperatures: list[LhmSensor] = field(default_factory=list)
+    memory_used_mb: int | None = None
+    memory_total_mb: int | None = None
+    power_w: float | None = None
+    fan_rpm: float | None = None
+
+
+@dataclass
+class LhmSnapshot:
+    status: str = STATUS_UNAVAILABLE
+    message: str = ""
+    elevated: bool = False
+    timestamp: str = ""
+    cpu: LhmCpu | None = None
+    gpus: list[LhmGpu] = field(default_factory=list)
+
+
+def _to_float(value: object) -> float | None:
+    if value is None or isinstance(value, bool):
         return None
-    m = re.search(r"-?\d+(?:\.\d+)?", str(text))
-    return float(m.group()) if m else None
-
-
-def _port_open(timeout: float = 0.5) -> bool:
     try:
-        with socket.create_connection(("127.0.0.1", _PORT), timeout=timeout):
-            return True
-    except Exception:
-        return False
+        return float(value)
+    except (TypeError, ValueError):
+        return None
 
 
-def _walk(node: dict, reading: LhmReading,
-          hw_cpu: bool = False, hw_gpu: bool = False,
-          temp_group: bool = False, load_group: bool = False) -> None:
-    """递归遍历树形 data.json。"""
-    text = (node.get("Text") or "").lower()
-    value = node.get("Value")
-    children = node.get("Children")
-    hw_id = node.get("HardwareId") or ""
-
-    if "/intelcpu" in hw_id or "/amdcpu" in hw_id:
-        hw_cpu, hw_gpu = True, False
-        if reading.cpu_name is None and node.get("Text"):
-            reading.cpu_name = str(node.get("Text")).strip()
-    elif "/gpu" in hw_id:
-        hw_cpu, hw_gpu = False, True
-
-    if text == "temperatures":
-        temp_group, load_group = True, False
-    elif text == "load":
-        load_group, temp_group = True, False
-
-    num = _parse_float(value)
-    if num is not None:
-        if hw_cpu and temp_group and reading.cpu_temperature is None:
-            reading.cpu_temperature = num
-        if hw_gpu and temp_group and reading.gpu_temperature is None:
-            reading.gpu_temperature = num
-        if hw_cpu and load_group and reading.cpu_load is None:
-            reading.cpu_load = num
-        if hw_gpu and load_group and reading.gpu_load is None:
-            reading.gpu_load = num
-
-    if isinstance(children, list):
-        for child in children:
-            if isinstance(child, dict):
-                _walk(child, reading, hw_cpu, hw_gpu, temp_group, load_group)
+def _to_int(value: object) -> int | None:
+    number = _to_float(value)
+    return int(round(number)) if number is not None else None
 
 
-def _bundled_lhm_exe() -> str:
-    """定位随程序分发的 LibreHardwareMonitor.exe。"""
-    base = os.path.dirname(sys.executable if getattr(sys, "frozen", False) else __file__)
-    for d in ("lhm", "LibreHardwareMonitor"):
-        exe = os.path.join(base, d, "LibreHardwareMonitor.exe")
-        if os.path.isfile(exe):
-            return exe
-    return ""
+def _parse_sensor(node: object) -> LhmSensor:
+    if not isinstance(node, dict):
+        return LhmSensor()
+    name = node.get("name")
+    return LhmSensor(
+        value=_to_float(node.get("value")),
+        name=name if isinstance(name, str) else "",
+    )
 
 
-def _run_as_admin(exe: str) -> bool:
-    """以管理员权限启动程序（弹出 UAC 确认）。"""
-    try:
-        return ctypes.windll.shell32.ShellExecuteW(
-            None, "runas", exe, "", os.path.dirname(exe), 1
-        ) > 32
-    except Exception:
-        return False
+def parse_snapshot(data: object) -> LhmSnapshot:
+    """把助手返回的 JSON 转成快照，缺失字段保持 None 而不是 0。"""
+    if not isinstance(data, dict):
+        return LhmSnapshot(status=STATUS_ERROR, message="助手返回的数据格式不正确")
 
-
-class LibreHardwareMonitorCollector(MetricsCollector):
-    """通过 LibreHardwareMonitor 远程 Web 服务读取 CPU/GPU 温度与负载。
-
-    LHM 没有命令行开启 Remote Web Server 的开关（需 GUI 手动点一次），
-    因此程序会在监听端口未就绪时自动以管理员身份启动捆绑的 LHM，并在
-    notice 中提示用户后续点击一次 Options -> Remote Web Server -> Run。
-    """
-
-    name = "lhm"
-
-    def __init__(self, host: str = "127.0.0.1", port: int = 8085, timeout: float = 2.0) -> None:
-        global _PORT
-        _PORT = port
-        self._url = f"http://{host}:{port}/data.json"
-        self._timeout = timeout
-        self._auto_started = False
-        self.notice = ""
-
-    def available(self) -> bool:
-        return _port_open()
-
-    def _try_auto_start(self) -> None:
-        """检测到端口未开时，自动启动捆绑的 LHM 并给出引导提示。
-
-        启动与等待放到后台线程，避免阻塞采集循环。
-        """
-        self._auto_started = True
-        threading.Thread(target=self._launch_and_wait, daemon=True).start()
-
-    def _launch_and_wait(self) -> None:
-        exe = _bundled_lhm_exe()
-        if not exe:
-            self.notice = "未找到捆绑的 LibreHardwareMonitor，无法自动启动"
-            return
-        _run_as_admin(exe)
-        for _ in range(24):
-            time.sleep(0.5)
-            if _port_open():
-                self.notice = "LibreHardwareMonitor 已就绪"
-                return
-        self.notice = (
-            "已启动 LibreHardwareMonitor，请在其中点击 "
-            "Options -> Remote Web Server -> Run 以开启温度数据"
+    snapshot_type = data.get("type")
+    if snapshot_type == "error":
+        message = data.get("message")
+        return LhmSnapshot(
+            status=str(data.get("status") or STATUS_ERROR),
+            message=message if isinstance(message, str) and message else "LHM 采集助手读取失败",
         )
 
-    def collect(self) -> LhmReading:
-        reading = LhmReading()
-        if not _port_open():
-            if not self._auto_started:
-                self._try_auto_start()
-            return reading
+    snapshot = LhmSnapshot(
+        status=str(data.get("status") or STATUS_OK),
+        message=str(data.get("message") or ""),
+        elevated=bool(data.get("elevated")),
+        timestamp=str(data.get("timestamp") or ""),
+    )
+
+    cpu_node = data.get("cpu")
+    if isinstance(cpu_node, dict):
+        name = cpu_node.get("name")
+        snapshot.cpu = LhmCpu(
+            name=name if isinstance(name, str) else "",
+            status=str(cpu_node.get("status") or STATUS_UNAVAILABLE),
+            temperature=_parse_sensor(cpu_node.get("temperature")),
+            load=_parse_sensor(cpu_node.get("load")),
+        )
+
+    gpus_node = data.get("gpus")
+    if isinstance(gpus_node, list):
+        for node in gpus_node:
+            if not isinstance(node, dict):
+                continue
+            temperatures = [
+                _parse_sensor(item) for item in node.get("temperatures") or []
+                if isinstance(item, dict)
+            ]
+            snapshot.gpus.append(LhmGpu(
+                identifier=str(node.get("identifier") or ""),
+                name=str(node.get("name") or ""),
+                vendor=str(node.get("vendor") or ""),
+                status=str(node.get("status") or STATUS_UNAVAILABLE),
+                load=_parse_sensor(node.get("load")),
+                temperature=_parse_sensor(node.get("temperature")),
+                temperatures=temperatures,
+                memory_used_mb=_to_int(node.get("memoryUsedMb")),
+                memory_total_mb=_to_int(node.get("memoryTotalMb")),
+                power_w=_to_float(node.get("powerW")),
+                fan_rpm=_to_float(node.get("fanRpm")),
+            ))
+
+    return snapshot
+
+
+def _candidate_dlls() -> list[Path]:
+    roots = [PROJECT_ROOT]
+    if getattr(sys, "frozen", False):
+        roots.insert(0, Path(sys.executable).resolve().parent)
+
+    candidates: list[Path] = []
+    for root in roots:
+        candidates.append(root / "CorePulse.Agent.dll")
+        candidates.append(root / "agent" / "CorePulse.Agent.dll")
+        for config in ("Release", "Debug"):
+            candidates.append(
+                root / "helper" / "CorePulse.Agent" / "bin" / config / "net8.0" / "CorePulse.Agent.dll"
+            )
+    return candidates
+
+
+def find_agent_dll() -> Path | None:
+    for path in _candidate_dlls():
+        if path.is_file():
+            return path
+    return None
+
+
+def _find_dotnet() -> str | None:
+    found = shutil.which("dotnet")
+    if found:
+        return found
+    fallback = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "dotnet" / "dotnet.exe"
+    return str(fallback) if fallback.is_file() else None
+
+
+class LhmAgentClient:
+    """与无界面 LHM 采集助手通信的客户端。
+
+    助手由本进程按需启动，通过命名管道收发 JSON；每次采样复用同一会话，
+    助手退出时发送 shutdown。读取失败、超时、未启动都返回明确状态，不用 0 冒充读数。
+    """
+
+    def __init__(
+        self,
+        pipe_path: str = PIPE_PATH,
+        request_timeout: float = 3.0,
+        connect_timeout: float = 10.0,
+        retry_interval: float = 5.0,
+    ) -> None:
+        self._pipe_path = pipe_path
+        self._request_timeout = request_timeout
+        self._connect_timeout = connect_timeout
+        self._retry_interval = retry_interval
+        self._lock = threading.RLock()
+        self._proc: subprocess.Popen | None = None
+        self._pipe: io.FileIO | None = None
+        self._stream: io.BufferedReader | None = None
+        self._next_retry = 0.0
+        self._last = LhmSnapshot(status=STATUS_UNAVAILABLE, message="LHM 采集助手尚未启动")
+        self.notice = ""
+
+    @property
+    def last(self) -> LhmSnapshot:
+        return self._last
+
+    def available(self) -> bool:
+        return self._pipe is not None and self._alive()
+
+    def sample(self) -> LhmSnapshot:
+        with self._lock:
+            if not self._ensure_running():
+                return self._record(LhmSnapshot(
+                    status=STATUS_UNAVAILABLE,
+                    message=self.notice or "LHM 采集助手不可用",
+                ))
+
+            try:
+                self._pipe.write(b'{"cmd":"sample"}\n')
+            except Exception:
+                self._drop(kill=True)
+                return self._record(LhmSnapshot(
+                    status=STATUS_UNAVAILABLE,
+                    message="与 LHM 采集助手的连接已断开",
+                ))
+
+            line = self._read_line(self._request_timeout)
+            if line is None:
+                self._drop(kill=True)
+                return self._record(LhmSnapshot(
+                    status=STATUS_TIMEOUT,
+                    message=f"LHM 采集助手 {self._request_timeout:.0f} 秒内没有返回数据",
+                ))
+
+            try:
+                data = json.loads(line)
+            except json.JSONDecodeError:
+                return self._record(LhmSnapshot(
+                    status=STATUS_ERROR,
+                    message="LHM 采集助手返回了无法解析的数据",
+                ))
+
+            snapshot = parse_snapshot(data)
+            if snapshot.status == STATUS_OK and not snapshot.elevated and (
+                snapshot.cpu is None or snapshot.cpu.temperature.value is None
+            ):
+                self.notice = (
+                    "未以管理员权限启动，CPU 温度等传感器可能不可用；"
+                    "需要时请用管理员权限运行 CorePulse"
+                )
+            elif snapshot.message:
+                self.notice = snapshot.message
+            else:
+                self.notice = ""
+            return self._record(snapshot)
+
+    def close(self) -> None:
+        with self._lock:
+            if self._pipe is not None:
+                try:
+                    self._pipe.write(b'{"cmd":"shutdown"}\n')
+                except Exception:
+                    pass
+                self._read_line(1.0)
+            self._drop()
+            self._terminate()
+
+    def _record(self, snapshot: LhmSnapshot) -> LhmSnapshot:
+        self._last = snapshot
+        return snapshot
+
+    def _alive(self) -> bool:
+        return (
+            self._proc is not None
+            and self._proc.poll() is None
+            and self._pipe is not None
+            and not self._pipe.closed
+        )
+
+    def _ensure_running(self) -> bool:
+        if self._pipe is not None:
+            if self._alive():
+                return True
+            self._drop()
+
+        now = time.monotonic()
+        if now < self._next_retry:
+            return False
+        self._next_retry = now + self._retry_interval
+        return self._launch()
+
+    def _launch(self) -> bool:
+        dll = find_agent_dll()
+        if dll is None:
+            self.notice = "未找到 LHM 采集助手，请先执行 dotnet build helper/CorePulse.Agent"
+            return False
+
+        dotnet = _find_dotnet()
+        if dotnet is None:
+            self.notice = "未找到 .NET 运行时（dotnet），无法启动 LHM 采集助手"
+            return False
 
         try:
-            resp = requests.get(self._url, timeout=self._timeout)
-            resp.raise_for_status()
-            data = resp.json()
+            self._proc = subprocess.Popen(
+                [dotnet, str(dll)],
+                cwd=str(dll.parent),
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                creationflags=CREATE_NO_WINDOW if os.name == "nt" else 0,
+            )
+        except OSError as exc:
+            self.notice = f"无法启动 LHM 采集助手：{exc}"
+            self._proc = None
+            return False
+
+        deadline = time.monotonic() + self._connect_timeout
+        while time.monotonic() < deadline:
+            if self._proc.poll() is not None:
+                self.notice = f"LHM 采集助手启动后立即退出（代码 {self._proc.returncode}）"
+                self._proc = None
+                return False
+            try:
+                self._pipe = open(self._pipe_path, "r+b", buffering=0)
+            except OSError:
+                time.sleep(0.1)
+                continue
+
+            self._stream = io.BufferedReader(self._pipe)
+            self.notice = ""
+            return True
+
+        self.notice = "连接 LHM 采集助手超时"
+        self._terminate()
+        return False
+
+    def _read_line(self, timeout: float) -> str | None:
+        stream = self._stream
+        if stream is None:
+            return None
+
+        holder: dict[str, bytes | None] = {"line": None}
+
+        def _worker() -> None:
+            try:
+                holder["line"] = stream.readline()
+            except Exception:
+                holder["line"] = None
+
+        worker = threading.Thread(target=_worker, daemon=True)
+        worker.start()
+        worker.join(timeout)
+        if worker.is_alive():
+            return None
+
+        line = holder["line"]
+        if not line:
+            return None
+        return line.decode("utf-8", errors="replace").strip()
+
+    def _drop(self, kill: bool = False) -> None:
+        if kill:
+            self._terminate()
+
+        stream, self._stream = self._stream, None
+        pipe, self._pipe = self._pipe, None
+
+        for handle in (stream, pipe):
+            if handle is not None:
+                try:
+                    handle.close()
+                except Exception:
+                    pass
+
+    def _terminate(self) -> None:
+        proc, self._proc = self._proc, None
+        if proc is None:
+            return
+        try:
+            proc.wait(timeout=2.0)
         except Exception:
-            return reading
-        _walk(data, reading)
-        return reading
+            try:
+                proc.kill()
+                proc.wait(timeout=2.0)
+            except Exception:
+                pass

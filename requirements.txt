@@ -1,6 +1,5 @@
 PySide6
 psutil
 nvidia-ml-py
-requests
 pyqtgraph
 PyInstaller

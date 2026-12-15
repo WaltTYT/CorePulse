@@ -18,8 +18,8 @@ CPU / GPU 硬件监控桌面软件，采用赛博霓虹风格的科技界面，�
 | 语言 | Python | 3.11+ |
 | GUI 框架 | PySide6 | Qt 6 桌面界面 |
 | CPU 采集 | psutil | 利用率、频率 |
-| GPU 采集 | nvidia-ml-py | NVIDIA 利用率 / 温度 |
-| CPU 温度 | LibreHardwareMonitor | Windows 温度读取（HTTP 服务） |
+| GPU / 温度采集 | LibreHardwareMonitorLib | 无界面 .NET 助手提供名称、利用率、温度 |
+| GPU 备用来源 | nvidia-ml-py | NVIDIA 数据对照与备用 |
 | 打包 | PyInstaller | 生成独立可执行文件 |
 
 ## 架构
@@ -46,22 +46,23 @@ pip install -r requirements.txt
 python main.py
 ```
 
-### CPU 温度（Windows）
+### CPU / GPU 温度与显卡信息（Windows）
 
-Windows 下 psutil 无法直接读取 CPU 温度，需借助 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)：
+Windows 下 psutil 无法直接读取 CPU 温度。CorePulse 自带一个无界面 .NET 助手（`helper/CorePulse.Agent`，引用 [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor)），由程序按需启动，通过本机命名管道返回 CPU 名称与温度、各显卡的利用率、温度、显存与功耗。不再需要启动 LibreHardwareMonitor 图形界面，也不再占用 8085 端口。
 
-### 源码运行
+首次运行前先构建助手：
 
-1. **以管理员身份运行** LibreHardwareMonitor
-2. 开启 **Options → Remote Web Server → Run**（默认端口 8085）
-3. 之后 CorePulse 即可自动读取 CPU 温度（无温度时显示 `N/A`）
+```bash
+dotnet build helper/CorePulse.Agent/CorePulse.Agent.csproj -c Release
+```
 
-### 打包版（`bag/` 目录）
+- 程序启动后自动拉起助手，并在多轮采样中复用同一采集会话，退出时发送 shutdown 正常结束。
+- 部分传感器（如 CPU 温度）需要管理员权限；未提权时显卡数据仍可读取，CPU 温度显示 `N/A` 并在托盘提示原因。
+- 助手不可用、超时或读取失败时对应指标显示 `N/A`，不会被当作 0。
 
-打包目录内已随附 `lhm/` 文件夹（含 `LibreHardwareMonitor.exe`）。首次运行时：
-1. 程序检测到温度服务（8085 端口）未开启时，会自动以管理员身份启动捆绑的 LHM
-2. 此时请在 LHM 窗口中点击一次 **Options → Remote Web Server → Run**
-3. LHM 会记住状态，后续启动自动生效，即可读取 CPU 温度
+### 打包版
+
+打包时需要把助手构建产物（`helper/CorePulse.Agent/bin/Release/net8.0/`）随程序分发，并保证目标机器具备 .NET 8 运行时。本次改造未生成 exe 发布包。
 
 ## 配置
 
@@ -89,7 +90,7 @@ Windows 下 psutil 无法直接读取 CPU 温度，需借助 [LibreHardwareMonit
 pyinstaller --onefile --windowed --name CorePulse main.py
 ```
 
-产物位于 `dist/CorePulse.exe`。为让 exe 自动带温度能力，将 LibreHardwareMonitor 整套目录复制为 `dist/lhm/`，与 exe 放在同一目录发布。
+产物位于 `dist/CorePulse.exe`。为让 exe 具备温度与显卡采集能力，需将助手构建产物一并放入发布目录，并确认目标机器的 .NET 运行时。
 
 ## 测试
 
@@ -102,7 +103,8 @@ pytest
 ```
 CorePulse/
 ├── main.py                # 程序入口
-├── collectors/            # 采集层（CPU / GPU / LHM 温度）
+├── collectors/            # 采集层（CPU / GPU / LHM 助手客户端）
+├── helper/                # 无界面 .NET 采集助手（LibreHardwareMonitorLib）
 ├── models/                # 数据模型
 ├── service/               # 服务层（调度、告警、历史、配置）
 ├── ui/                    # UI 层（主窗口、仪表盘、设置、主题）
@@ -115,6 +117,6 @@ CorePulse/
 
 ## 已知约束
 
-- **GPU 支持**：nvidia-ml-py 仅支持 NVIDIA 显卡
+- **GPU 支持**：助手可枚举 NVIDIA / AMD / Intel 显卡；nvidia-ml-py 仅用于 NVIDIA 数据对照与备用
 - **目标平台**：当前面向 Windows
-- **CPU 温度**：依赖 LibreHardwareMonitor，无传感器环境显示 `N/A`
+- **CPU 温度**：需要传感器支持与管理员权限，否则显示 `N/A`

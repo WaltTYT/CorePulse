@@ -14,15 +14,15 @@ CorePulse - CPU / GPU 硬件监控桌面软件
 | 语言 | Python | 3.11+ |
 | GUI 框架 | PySide6 | Qt 6，桌面界面 |
 | 图表 | pyqtgraph | 实时曲线 |
-| CPU 采集 | psutil | 利用率、内存 |
-| GPU 采集 | pynvml | NVIDIA 利用率 / 温度 / 显存 |
-| CPU 温度 | wmi / OpenHardwareMonitor | Windows 温度读取 `[待确认]` |
-| 打包 | PyInstaller | 生成独立可执行文件 |
+| CPU 采集 | psutil | 利用率、频率 |
+| CPU / GPU 采集 | LibreHardwareMonitorLib + .NET 8 助手 | 无界面助手经命名管道提供名称、利用率、温度 |
+| GPU 备用来源 | pynvml | NVIDIA 数据对照与备用 |
+| 打包 | PyInstaller + .NET 助手产物 | 生成独立可执行文件 |
 
 ### 1.3 架构
-- **模式**: 单体桌面应用
-- **分层**: UI 层 → 服务层 → 采集层 → 系统 API（psutil / pynvml / wmi）
-- **通信**: 采集层通过定时轮询获取指标，服务层经 Qt 信号/槽（Signal-Slot）将数据推送到 UI
+- **模式**: 单体桌面应用 + 本机无界面采集助手进程
+- **分层**: UI 层 → 服务层 → 采集层 → 系统 API（psutil / pynvml）与 LHM 助手（命名管道 JSON）
+- **通信**: 采集层定时轮询；CPU/GPU 指标由 LHM 助手提供，服务层经 Qt 信号/槽（Signal-Slot）推送到 UI
 - **目标平台**: Windows 优先，预留跨平台扩展
 
 ---
@@ -60,7 +60,7 @@ CorePulse - CPU / GPU 硬件监控桌面软件
 #### 2.3.3 实现阶段
 - 遵循现有的代码约定和模式
 - 模仿代码风格、命名约定和类型定义
-- 尽可能使用现有的库（psutil、pynvml、PySide6），避免重复造轮子
+- 尽可能使用现有的库（psutil、pynvml、PySide6、LibreHardwareMonitorLib），避免重复造轮子
 - 绝不引入暴露或记录机密信息的代码
 
 #### 2.3.4 验证阶段
@@ -89,17 +89,21 @@ CorePulse/
 ├── main.py                # 程序入口
 ├── collectors/            # 硬件采集层
 │   ├── base.py            # 统一采集接口
-│   ├── cpu_collector.py   # CPU 采集
-│   └── gpu_collector.py   # GPU 采集 (pynvml)
+│   ├── cpu_collector.py   # CPU 采集（psutil + LHM 温度）
+│   ├── gpu_collector.py   # GPU 采集（LHM 为主，pynvml 备用）
+│   ├── lhm_collector.py   # LHM 助手客户端（命名管道、状态与超时）
+│   └── check.py           # 命令行采集自检
+├── helper/
+│   └── CorePulse.Agent/   # 无界面 .NET 采集助手（LibreHardwareMonitorLib）
 ├── models/                # 数据模型
-├── service/               # 服务层（调度、报警）
-├── ui/                    # UI 层（主窗口、仪表盘、曲线）
+├── service/               # 服务层（调度、报警、历史、配置）
+├── ui/                    # UI 层（主窗口、仪表盘、设置）
 │   └── widgets/           # 可复用组件
-├── config/                # 配置读写
 ├── tests/                 # 单元测试
+├── config.json            # 运行配置
 ├── requirements.txt       # 依赖清单
 ├── Agent.md               # Agent 规范
-└── plan.md                # 开发计划
+└── .doc/plan.md           # 开发计划
 ```
 
 ---
@@ -109,9 +113,10 @@ CorePulse/
 | 文件 | 用途 |
 |------|------|
 | `requirements.txt` | Python 依赖清单 |
-| `config/*.json` 或 `config.py` | 采样间隔、报警阈值、主题等配置 `[待确认]` |
+| `config.json` | 采样间隔、报警阈值、主题等配置 |
 | `main.py` | 应用入口与初始化 |
-| `plan.md` | 开发计划与里程碑 |
+| `helper/CorePulse.Agent/CorePulse.Agent.csproj` | LHM 采集助手工程 |
+| `.doc/plan.md` | 开发计划与里程碑 |
 
 ---
 
@@ -147,6 +152,10 @@ CorePulse/
 python -m venv .venv
 .venv\Scripts\activate          # Windows
 pip install -r requirements.txt
+
+# 构建 LHM 采集助手（首次运行前执行一次）
+dotnet build helper/CorePulse.Agent/CorePulse.Agent.csproj -c Release
+
 python main.py
 ```
 
@@ -154,7 +163,8 @@ python main.py
 ```bash
 pyinstaller --onefile --windowed --name CorePulse main.py
 ```
-- 产物位于 `dist/CorePulse.exe`
+- 产物位于 `dist/CorePulse.exe`，需一并分发助手产物（`helper/CorePulse.Agent/bin/Release/net8.0/`）
+- 目标机器需要 .NET 8 运行时
 - 需在无 Python 环境的 Windows 机器上验证
 
 ---
@@ -189,8 +199,8 @@ pyinstaller --onefile --windowed --name CorePulse main.py
 
 ## 9. 已知约束
 
-1. **CPU 温度**: Windows 下读取依赖 wmi / OpenHardwareMonitor，虚拟机或无传感器环境显示 "N/A"
-2. **GPU 支持**: pynvml 仅支持 NVIDIA 显卡，AMD/Intel 预留扩展接口 `[待确认]`
+1. **CPU 温度**: 由 LHM 助手读取，需要管理员权限与对应传感器，缺失时界面显示 "N/A" 并提示原因
+2. **GPU 支持**: LHM 助手可枚举 NVIDIA / AMD / Intel 显卡；pynvml 仅用于 NVIDIA 数据对照与备用
 3. **目标平台**: 当前面向 Windows，Linux/macOS 兼容性待后续评估
 
 ---

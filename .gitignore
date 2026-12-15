@@ -21,6 +21,10 @@ dist/
 *.spec
 bag/
 
+# .NET 助手构建产物
+helper/**/bin/
+helper/**/obj/
+
 # IDE / 编辑器
 .vscode/
 .idea/
